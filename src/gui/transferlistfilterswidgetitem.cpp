@@ -29,8 +29,10 @@
 #include "transferlistfilterswidgetitem.h"
 
 #include <QCheckBox>
+#include <QColor>
 #include <QFont>
 #include <QPainter>
+#include <QPalette>
 #include <QString>
 #include <QStyleOptionViewItem>
 #include <QVBoxLayout>
@@ -57,6 +59,12 @@ namespace
             QStyleOptionButton labelOption;
             initStyleOption(&labelOption);
             labelOption.rect = style()->subElementRect(QStyle::SE_CheckBoxContents, &labelOption, this);
+#ifdef Q_OS_MACOS
+            // A secondary color, taken from the current palette so it follows the appearance
+            QColor captionColor = labelOption.palette.color(QPalette::WindowText);
+            captionColor.setAlphaF(0.55);
+            labelOption.palette.setColor(QPalette::WindowText, captionColor);
+#endif
             style()->drawControl(QStyle::CE_CheckBoxLabel, &labelOption, &painter, this);
         }
     };
@@ -68,7 +76,14 @@ TransferListFiltersWidgetItem::TransferListFiltersWidgetItem(const QString &capt
     , m_filterWidget {filterWidget}
 {
     QFont font;
+#ifdef Q_OS_MACOS
+    // A small, light caption in a secondary color, the heavy one competes with the items below it
+    font.setPointSizeF(font.pointSizeF() - 2);
+    font.setWeight(QFont::DemiBold);
+    font.setLetterSpacing(QFont::AbsoluteSpacing, 0.6);
+#else
     font.setBold(true);
+#endif
     font.setCapitalization(QFont::AllUppercase);
     m_caption->setFont(font);
 

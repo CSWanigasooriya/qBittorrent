@@ -57,6 +57,7 @@
 #include <QStatusBar>
 #include <QString>
 #include <QTimer>
+#include <QToolButton>
 
 #ifdef Q_OS_WIN
 #include <QCryptographicHash>
@@ -156,6 +157,14 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
 {
     m_ui->setupUi(this);
 
+#ifdef Q_OS_MACOS
+    // Translucent window: the sidebar, toolbar and title bar show the system blur material.
+    // Content that must stay solid (transfer list, details) fills its own background.
+    setAttribute(Qt::WA_TranslucentBackground);
+    MacUtils::enableTranslucentBackdrop(this);
+    MacUtils::installDialogStyling();
+#endif
+
     Preferences *const pref = Preferences::instance();
     m_uiLocked = pref->isUILocked();
     m_displaySpeedInTitle = pref->speedInTitleBar();
@@ -236,6 +245,9 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
     auto *hSplitter = new QSplitter(Qt::Vertical, this);
     hSplitter->setChildrenCollapsible(false);
     hSplitter->setFrameShape(QFrame::NoFrame);
+#ifdef Q_OS_MACOS
+    hSplitter->setAutoFillBackground(true);
+#endif
 
     // Torrent filter
     auto *columnFilterSpacer = new QWidget;
@@ -245,6 +257,16 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
     m_columnFilterEdit->setContextMenuPolicy(Qt::CustomContextMenu);
     m_columnFilterEdit->setFixedWidth(200);
     m_columnFilterEdit->setPlaceholderText(tr("Filter torrents..."));
+#ifdef Q_OS_MACOS
+    // Rounded, translucent search field. The colors are semi-transparent grays so that they work
+    // on both light and dark window material.
+    m_columnFilterEdit->setStyleSheet(u"QLineEdit {"
+        " border: 1px solid rgba(128, 128, 128, 110);"
+        " border-radius: 7px;"
+        " background: rgba(128, 128, 128, 40);"
+        " padding: 2px 4px; }"
+        "QLineEdit:focus { border-color: palette(highlight); }"_s);
+#endif
     m_columnFilterEdit->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     connect(m_columnFilterEdit, &QWidget::customContextMenuRequested, this, &MainWindow::showFilterContextMenu);
 
@@ -280,7 +302,12 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
     });
     hSplitter->addWidget(m_transferListWidget);
     hSplitter->addWidget(m_propertiesWidget);
+#ifdef Q_OS_MACOS
+    // Float the transfer list and details as a rounded card over the translucent window
+    m_splitter->addWidget(MacUtils::makeRoundedCard(hSplitter, 7, {0, 0, 10, 2}));
+#else
     m_splitter->addWidget(hSplitter);
+#endif
     m_splitter->setCollapsible(0, false);
     m_tabs->addTab(m_splitter,
 #ifndef Q_OS_MACOS
@@ -318,13 +345,7 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
     {
         if (action->isSeparator())
         {
-            auto *line = new QWidget(this);
-            line->setAutoFillBackground(true);
-            line->setFixedWidth(1);
-
-            QPalette pal = line->palette();
-            pal.setColor(QPalette::Window, palette().color(QPalette::Mid));
-            line->setPalette(pal);
+            QWidget *line = MacUtils::makeSoftSeparator(this, 13, 20);
 
             QAction *widgetAction = m_ui->toolBar->insertWidget(action, line);
             m_ui->toolBar->removeAction(action);
@@ -332,6 +353,20 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
                 m_queueSeparator = widgetAction;
         }
     }
+
+    // Smaller icons, and gaps around the buttons that line up with the margin of the content card
+    m_ui->toolBar->setIconSize({22, 22});
+    auto *toolBarStartGap = new QWidget(this);
+    toolBarStartGap->setFixedWidth(6);
+    m_ui->toolBar->insertWidget(m_ui->toolBar->actions().first(), toolBarStartGap);
+    auto *toolBarEndGap = new QWidget(this);
+    toolBarEndGap->setFixedWidth(10);
+    m_ui->toolBar->addWidget(toolBarEndGap);
+    // Keeps the button for the hidden actions, which shows in narrow windows, off the window edge
+    m_ui->toolBar->setContentsMargins(0, 0, 8, 0);
+
+    if (auto *lockButton = qobject_cast<QToolButton *>(m_ui->toolBar->widgetForAction(m_ui->actionLock)))
+        MacUtils::centerMenuIndicator(lockButton);
 #endif // Q_OS_MACOS
 
     // Transfer list slots

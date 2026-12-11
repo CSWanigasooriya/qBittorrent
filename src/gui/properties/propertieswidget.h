@@ -89,6 +89,11 @@ public slots:
     void saveSettings();
     void reloadPreferences();
 
+#ifdef Q_OS_MACOS
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+#endif
+
 protected slots:
     void loadUrlSeeds();
     void askWebSeed();
@@ -107,6 +112,9 @@ private:
     QPushButton *getButtonFromIndex(int index);
     void showContentFilterContextMenu();
     void setContentFilterPattern();
+#ifdef Q_OS_MACOS
+    void updateGeneralColumns();
+#endif
 
     Ui::PropertiesWidget *m_ui = nullptr;
     BitTorrent::Torrent *m_torrent = nullptr;
@@ -120,6 +128,9 @@ private:
     PropTabBar *m_tabBar = nullptr;
     LineEdit *m_contentFilterLine = nullptr;
     int m_handleWidth = -1;
+#ifdef Q_OS_MACOS
+    int m_generalColumns = 0;
+#endif
 
     SettingValue<FilterPatternFormat> m_storeFilterPatternFormat;
 };

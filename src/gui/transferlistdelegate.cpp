@@ -54,6 +54,10 @@ QSize TransferListDelegate::sizeHint(const QStyleOptionViewItem &option, const Q
 
     QSize size = QStyledItemDelegate::sizeHint(option, index);
     size.setHeight(std::max(m_nameColHeight, size.height()));
+#ifdef Q_OS_MACOS
+    // More space between the rows
+    size.rheight() += 8;
+#endif
     return size;
 }
 

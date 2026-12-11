@@ -152,6 +152,9 @@ TransferListWidget::TransferListWidget(IGUIApplication *app, QWidget *parent)
     header()->setFirstSectionMovable(true);
     header()->setStretchLastSection(false);
     header()->setTextElideMode(Qt::ElideRight);
+#ifdef Q_OS_MACOS
+    MacUtils::applyFlatHeaderStyle(header());
+#endif
 
     // Default hidden columns
     if (!columnLoaded)

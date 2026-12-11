@@ -29,10 +29,16 @@
 
 #include "propertieswidget.h"
 
+#include <algorithm>
+#include <numeric>
+
 #include <QClipboard>
 #include <QDateTime>
 #include <QDebug>
 #include <QFuture>
+#include <QGridLayout>
+#include <QGroupBox>
+#include <QLabel>
 #include <QListWidgetItem>
 #include <QMenu>
 #include <QMessageBox>
@@ -58,12 +64,114 @@
 #include "gui/uithememanager.h"
 #include "gui/utils.h"
 #include "gui/utils/keysequence.h"
+
+#ifdef Q_OS_MACOS
+#include "gui/macutilities.h"
+#endif
 #include "downloadedpiecesbar.h"
 #include "peerlistwidget.h"
 #include "pieceavailabilitybar.h"
 #include "proptabbar.h"
 #include "speedwidget.h"
 #include "ui_propertieswidget.h"
+
+#ifdef Q_OS_MACOS
+namespace
+{
+    // A caption with the value it describes. Shown as the caption above the value
+    struct InfoPair
+    {
+        QLabel *label = nullptr;
+        QLabel *value = nullptr;
+        bool isWide = false; // takes the whole row
+    };
+
+    QList<InfoPair> transferPairs(const Ui::PropertiesWidget *ui)
+    {
+        return
+        {
+            {ui->labelTimeActive, ui->labelElapsedVal}, {ui->labelETA, ui->labelETAVal}
+            , {ui->labelConnections, ui->labelConnectionsVal}
+            , {ui->labelDownloaded, ui->labelDlTotalVal}, {ui->labelUploaded, ui->labelUpTotalVal}
+            , {ui->labelSeeds, ui->labelSeedsVal}
+            , {ui->labelDlSpeed, ui->labelDlSpeedVal}, {ui->labelUpSpeed, ui->labelUpSpeedVal}
+            , {ui->labelPeers, ui->labelPeersVal}
+            , {ui->labelDlLimit, ui->labelDlLimitVal}, {ui->labelUpLimit, ui->labelUpLimitVal}
+            , {ui->labelWasted, ui->labelWastedVal}
+            , {ui->labelRatio, ui->labelShareRatioVal}, {ui->labelReannounceIn, ui->labelReannounceInVal}
+            , {ui->labelLastSeenComplete, ui->labelLastSeenCompleteVal}
+            , {ui->labelPopularity, ui->labelPopularityVal}
+        };
+    }
+
+    QList<InfoPair> infoPairs(const Ui::PropertiesWidget *ui)
+    {
+        return
+        {
+            {ui->labelTotalSize, ui->labelTotalSizeVal}, {ui->labelTotalPieces, ui->labelTotalPiecesVal}
+            , {ui->labelCreatedBy, ui->labelCreatedByVal}
+            , {ui->labelAddedOn, ui->labelAddedOnVal}, {ui->labelCompletedOn, ui->labelCompletedOnVal}
+            , {ui->labelCreatedOn, ui->labelCreatedOnVal}
+            , {ui->labelPrivate, ui->labelPrivateVal, true}, {ui->labelInfohash1, ui->labelInfohash1Val, true}
+            , {ui->labelInfohash2, ui->labelInfohash2Val, true}, {ui->labelSavePath, ui->labelSavePathVal, true}
+            , {ui->labelComment, ui->labelCommentVal, true}
+        };
+    }
+
+    // Small, muted caption above a left-aligned value
+    void stylePair(const InfoPair &pair)
+    {
+        QString caption = pair.label->text();
+        if (caption.endsWith(u':'))
+            caption.chop(1);
+        pair.label->setText(caption);
+        pair.label->setAlignment(Qt::AlignLeft | Qt::AlignBottom);
+
+        QFont captionFont = pair.label->font();
+        captionFont.setPointSizeF(captionFont.pointSizeF() - 1);
+        pair.label->setFont(captionFont);
+        MacUtils::dimLabel(pair.label);
+
+        pair.value->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+        pair.value->setContentsMargins(0, 0, 0, 6);
+    }
+
+    // Puts the pairs in the grid, `columns` of equal width. Wide pairs get the whole row
+    void arrangePairs(QGridLayout *grid, const QList<InfoPair> &pairs, const int columns)
+    {
+        for (const InfoPair &pair : pairs)
+        {
+            grid->removeWidget(pair.label);
+            grid->removeWidget(pair.value);
+        }
+
+        int row = 0;
+        int column = 0;
+        for (const InfoPair &pair : pairs)
+        {
+            if (pair.isWide && (column != 0))
+            {
+                row += 2;
+                column = 0;
+            }
+
+            const int span = pair.isWide ? columns : 1;
+            grid->addWidget(pair.label, row, column, 1, span);
+            grid->addWidget(pair.value, (row + 1), column, 1, span);
+
+            column += span;
+            if (column >= columns)
+            {
+                column = 0;
+                row += 2;
+            }
+        }
+
+        for (int i = 0; i < 3; ++i)
+            grid->setColumnStretch(i, ((i < columns) ? 1 : 0));
+    }
+}
+#endif
 
 PropertiesWidget::PropertiesWidget(QWidget *parent)
     : QWidget(parent)
@@ -73,6 +181,30 @@ PropertiesWidget::PropertiesWidget(QWidget *parent)
     m_ui->setupUi(this);
 #ifndef Q_OS_MACOS
     setAutoFillBackground(true);
+#else
+    // Show the transfer and information sections as cards with room around them
+    m_ui->scrollArea->setFrameShape(QFrame::NoFrame);
+    m_ui->verticalLayout_2->setContentsMargins(8, 4, 8, 8);
+    m_ui->verticalLayout_2->setSpacing(10);
+    m_ui->groupBarLayout->setContentsMargins(0, 0, 0, 10);
+    m_ui->lineBelowBars->hide();
+    for (QGroupBox *box : {m_ui->groupTransferBox, m_ui->groupInfosBox})
+        MacUtils::styleCardGroupBox(box);
+
+    // Each detail is a small caption above its value
+    for (const InfoPair &pair : transferPairs(m_ui))
+        stylePair(pair);
+    for (const InfoPair &pair : infoPairs(m_ui))
+        stylePair(pair);
+    for (QLabel *label : {m_ui->labelDownloadedPieces, m_ui->labelPiecesAvailability})
+        MacUtils::dimLabel(label);
+
+    for (QGridLayout *grid : {m_ui->gridLayout_2, m_ui->gridLayout})
+    {
+        grid->setContentsMargins(12, 10, 12, 2);
+        grid->setHorizontalSpacing(16);
+        grid->setVerticalSpacing(2);
+    }
 #endif
 
     m_state = VISIBLE;
@@ -114,6 +246,10 @@ PropertiesWidget::PropertiesWidget(QWidget *parent)
     m_ui->groupBarLayout->addWidget(m_piecesAvailability, 1, 1);
     m_piecesAvailability->setFixedHeight(barHeight);
     m_piecesAvailability->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+#ifdef Q_OS_MACOS
+    // Without a torrent there is nothing to show, so the row should not take up room
+    showPiecesAvailability(false);
+#endif
 
     // Tracker list
     m_trackerList = new TrackerListWidget(this);
@@ -129,7 +265,12 @@ PropertiesWidget::PropertiesWidget(QWidget *parent)
     m_ui->vBoxLayoutPeerPage->addWidget(m_peerList);
     // Tab bar
     m_tabBar = new PropTabBar(nullptr);
+#ifdef Q_OS_MACOS
+    // Keep the buttons off the rounded edges of the card
+    m_tabBar->setContentsMargins(8, 6, 8, 6);
+#else
     m_tabBar->setContentsMargins(0, 5, 0, 5);
+#endif
     m_ui->verticalLayout->addLayout(m_tabBar);
     connect(m_tabBar, &PropTabBar::tabChanged, m_ui->stackedProperties, &QStackedWidget::setCurrentIndex);
     connect(m_tabBar, &PropTabBar::tabChanged, this, &PropertiesWidget::saveSettings);
@@ -389,10 +530,66 @@ void PropertiesWidget::reloadPreferences()
     m_peerList->updatePeerCountryResolutionState();
 }
 
+#ifdef Q_OS_MACOS
+void PropertiesWidget::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    updateGeneralColumns();
+}
+
+// Shows the transfer and information details in as many columns as the width allows
+void PropertiesWidget::updateGeneralColumns()
+{
+    const QList<InfoPair> transfer = transferPairs(m_ui);
+    const QList<InfoPair> info = infoPairs(m_ui);
+
+    // The columns have equal width, so the widest detail sets the width of all
+    int widestPair = 0;
+    for (const QList<InfoPair> &pairs : {transfer, info})
+    {
+        for (const InfoPair &pair : pairs)
+        {
+            if (!pair.isWide)
+                widestPair = std::max({widestPair, pair.label->sizeHint().width(), pair.value->sizeHint().width()});
+        }
+    }
+
+    constexpr int COLUMN_GAP = 16;
+    const int availableWidth = m_ui->scrollArea->viewport()->width() - 64;
+    int columns = 1;
+    for (int count = 3; count > 1; --count)
+    {
+        if (((count * widestPair) + ((count - 1) * COLUMN_GAP)) <= availableWidth)
+        {
+            columns = count;
+            break;
+        }
+    }
+
+    if (columns == m_generalColumns)
+        return;
+    m_generalColumns = columns;
+
+    arrangePairs(m_ui->gridLayout_2, transfer, columns);
+    arrangePairs(m_ui->gridLayout, info, columns);
+
+    // Long values, like the info hash, are cut instead of keeping the panel wide
+    for (const InfoPair &pair : info)
+    {
+        if (pair.isWide)
+            pair.value->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    }
+}
+#endif
+
 void PropertiesWidget::loadDynamicData()
 {
     // Refresh only if the torrent handle is valid and visible
     if (!m_torrent || (m_state != VISIBLE)) return;
+
+#ifdef Q_OS_MACOS
+    updateGeneralColumns();
+#endif
 
     // Transfer infos
     switch (m_ui->stackedProperties->currentIndex())

@@ -64,6 +64,10 @@
 #include "peersadditiondialog.h"
 #include "propertieswidget.h"
 
+#ifdef Q_OS_MACOS
+#include "gui/macutilities.h"
+#endif
+
 struct PeerEndpoint
 {
     BitTorrent::PeerAddress address;
@@ -108,6 +112,9 @@ PeerListWidget::PeerListWidget(PropertiesWidget *parent)
     header()->setFirstSectionMovable(true);
     header()->setStretchLastSection(false);
     header()->setTextElideMode(Qt::ElideRight);
+#ifdef Q_OS_MACOS
+    MacUtils::applyFlatHeaderStyle(header());
+#endif
 
     // List Model
     m_listModel = new QStandardItemModel(0, PeerListColumns::COL_COUNT, this);

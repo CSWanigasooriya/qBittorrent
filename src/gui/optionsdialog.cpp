@@ -35,13 +35,21 @@
 #include <limits>
 
 #include <QApplication>
+#include <QBoxLayout>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QDebug>
 #include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QEvent>
 #include <QFileDialog>
+#include <QFormLayout>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QLayout>
+#include <QMargins>
 #include <QMessageBox>
+#include <QScrollArea>
 #include <QStyleFactory>
 #include <QSystemTrayIcon>
 
@@ -191,6 +199,76 @@ OptionsDialog::OptionsDialog(IGUIApplication *app, QWidget *parent)
 #endif
     m_ui->tabSelection->item(TAB_ADVANCED)->setIcon(UIThemeManager::instance()->getIcon(u"preferences-advanced"_s, u"preferences-other"_s));
 
+#ifdef Q_OS_MACOS
+    // The list of pages sits on the translucent window material, and the pages on a rounded card
+    setAttribute(Qt::WA_TranslucentBackground);
+    MacUtils::enableTranslucentBackdrop(this);
+
+    m_ui->tabSelection->setViewMode(QListView::ListMode);
+    m_ui->tabSelection->setIconSize({20, 20});
+    m_ui->tabSelection->setSpacing(1);
+    layout()->setContentsMargins(6, 10, 6, 12);
+    // Apply lines up with the page list, OK with the right edge of the cards
+    m_ui->buttonBox->setContentsMargins(14, 0, 24, 0);
+    m_ui->tabSelection->setFrameShape(QFrame::NoFrame);
+    m_ui->tabSelection->setAttribute(Qt::WA_MacShowFocusRect, false);
+    m_ui->tabSelection->viewport()->setAutoFillBackground(false);
+    MacUtils::applySidebarListStyle(m_ui->tabSelection);
+
+    m_ui->tabOption->setAutoFillBackground(true);
+    MacUtils::useFullLayoutRects(this);
+    for (QScrollArea *page : asConst(m_ui->tabOption->findChildren<QScrollArea *>()))
+    {
+        page->setFrameShape(QFrame::NoFrame);
+
+        // One vertical rhythm for every page: rows are 8 pt apart, cards get the rest of their gap from the group box style
+        const auto layouts = page->widget()->findChildren<QLayout *>();
+        for (QLayout *pageLayout : layouts)
+        {
+            if (auto *boxLayout = qobject_cast<QBoxLayout *>(pageLayout))
+            {
+                if (boxLayout->direction() == QBoxLayout::TopToBottom)
+                    boxLayout->setSpacing(8);
+            }
+            else if (auto *gridLayout = qobject_cast<QGridLayout *>(pageLayout))
+            {
+                gridLayout->setVerticalSpacing(8);
+            }
+            else if (auto *formLayout = qobject_cast<QFormLayout *>(pageLayout))
+            {
+                formLayout->setVerticalSpacing(8);
+            }
+        }
+        if (auto *pageLayout = qobject_cast<QBoxLayout *>(page->widget()->layout()))
+        {
+            pageLayout->setSpacing(8);
+
+            // Options that are not inside a card line up with the text inside the cards
+            for (int i = 0; i < pageLayout->count(); ++i)
+            {
+                auto *checkBox = qobject_cast<QCheckBox *>(pageLayout->itemAt(i)->widget());
+                if (!checkBox)
+                    continue;
+
+                auto *container = new QWidget(page->widget());
+                auto *containerLayout = new QHBoxLayout(container);
+                containerLayout->setContentsMargins(19, 0, 0, 0);
+                delete pageLayout->replaceWidget(checkBox, container);
+                checkBox->setParent(container);
+                containerLayout->addWidget(checkBox);
+            }
+        }
+
+        // The first card should not stick to the top edge
+        if (QLayout *pageLayout = page->widget()->layout())
+        {
+            QMargins margins = pageLayout->contentsMargins();
+            margins.setTop(margins.top() + 10);
+            pageLayout->setContentsMargins(margins);
+        }
+    }
+    m_ui->hsplitter->addWidget(MacUtils::makeRoundedCard(m_ui->tabOption, 12, {0, 0, 12, 12}));
+#else
     // set uniform size for all icons
     int maxHeight = -1;
     for (int i = 0; i < m_ui->tabSelection->count(); ++i)
@@ -200,6 +278,7 @@ OptionsDialog::OptionsDialog(IGUIApplication *app, QWidget *parent)
         const QSize size(std::numeric_limits<int>::max(), static_cast<int>(maxHeight * 1.2));
         m_ui->tabSelection->item(i)->setSizeHint(size);
     }
+#endif
 
     connect(m_ui->tabSelection, &QListWidget::currentItemChanged, this, &ThisType::changePage);
 
@@ -1666,7 +1745,11 @@ void OptionsDialog::changePage(QListWidgetItem *current, QListWidgetItem *previo
 void OptionsDialog::loadSplitterState()
 {
     // width has been modified, use height as width reference instead
+#ifdef Q_OS_MACOS
+    const int width = 200;
+#else
     const int width = m_ui->tabSelection->item(TAB_UI)->sizeHint().height() * 2;
+#endif
     const QStringList defaultSizes = {QString::number(width), QString::number(m_ui->hsplitter->width() - width)};
 
     QList<int> splitterSizes;

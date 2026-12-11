@@ -1120,6 +1120,9 @@ void AdvancedSettings::addRow(const int row, const QString &text, T *widget)
     auto *label = new QLabel(text);
     label->setOpenExternalLinks(true);
     label->setToolTip(widget->toolTip());
+#ifdef Q_OS_MACOS
+    label->setContentsMargins(10, 0, 10, 0);
+#endif
 
     setCellWidget(row, PROPERTY, label);
     setCellWidget(row, VALUE, widget);

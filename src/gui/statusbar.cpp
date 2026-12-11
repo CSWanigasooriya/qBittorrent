@@ -37,6 +37,9 @@
 #include "base/bittorrent/sessionstatus.h"
 #include "base/preferences.h"
 #include "base/utils/misc.h"
+#ifdef Q_OS_MACOS
+#include "macutilities.h"
+#endif
 #include "speedlimitdialog.h"
 #include "uithememanager.h"
 #include "utils.h"
@@ -45,12 +48,14 @@ namespace
 {
     QWidget *createSeparator(QWidget *parent)
     {
+#ifdef Q_OS_MACOS
+        return MacUtils::makeSoftSeparator(parent, 9, 16);
+#else
         auto *separator = new QFrame(parent);
         separator->setFrameStyle(QFrame::VLine);
-#ifndef Q_OS_MACOS
         separator->setFrameShadow(QFrame::Raised);
-#endif
         return separator;
+#endif
     }
 
     QPushButton *createSpeedButton(const QIcon &icon, QWidget *parent)
@@ -59,7 +64,9 @@ namespace
         button->setCursor(Qt::PointingHandCursor);
         button->setFlat(true);
         button->setFocusPolicy(Qt::NoFocus);
+#ifndef Q_OS_MACOS
         button->setMinimumWidth(200);
+#endif
         button->setStyleSheet(u"text-align: left;"_s);
         return button;
     }
@@ -69,12 +76,22 @@ StatusBar::StatusBar(QWidget *parent)
     : QStatusBar(parent)
 {
     QString styleSheet = u"QWidget { margin: 0; }"_s;
-#ifndef Q_OS_MACOS
+#ifdef Q_OS_MACOS
+    // Let the translucent window material show through
+    styleSheet += u"QStatusBar { background: transparent; border-top: 1px solid rgba(128, 128, 128, 70); }"_s;
+    styleSheet += u"QStatusBar QPushButton { border: none; border-radius: 6px; padding: 1px 6px; }"_s;
+    styleSheet += u"QStatusBar QPushButton:hover { background: rgba(128, 128, 128, 40); }"_s;
+#else
     // Redefining global stylesheet breaks certain elements on mac like tabs.
     // Qt checks whether the stylesheet class inherits("QMacStyle") and this becomes false.
     styleSheet += u"QStatusBar::item { border-width: 0; }";
 #endif
     setStyleSheet(styleSheet);
+#ifdef Q_OS_MACOS
+    // Compact, and the items centered between the card above and the edge of the window
+    setMaximumHeight(25);
+    setContentsMargins(0, 0, 0, 5);
+#endif
 
     const auto *session = BitTorrent::Session::instance();
     connect(session, &BitTorrent::Session::speedLimitModeChanged, this, &StatusBar::updateAltSpeedsBtn);

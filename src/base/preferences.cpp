@@ -1697,7 +1697,12 @@ void Preferences::setFiltersSidebarVisible(const bool value)
 
 int Preferences::getFiltersSidebarWidth() const
 {
+#ifdef Q_OS_MACOS
+    // Wider by default: the translucent sidebar uses the larger macOS font and would elide most labels
+    return value(u"GUI/MainWindow/FiltersSidebarWidth"_s, 200);
+#else
     return value(u"GUI/MainWindow/FiltersSidebarWidth"_s, 120);
+#endif
 }
 
 void Preferences::setFiltersSidebarWidth(const int value)

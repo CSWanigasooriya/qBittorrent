@@ -29,6 +29,8 @@
 
 #include "transferlistfilterswidget.h"
 
+#include <QAbstractItemView>
+#include <QAbstractScrollArea>
 #include <QIcon>
 #include <QListWidgetItem>
 #include <QMenu>
@@ -48,6 +50,31 @@
 #include "transferlistfilterswidgetitem.h"
 #include "transferlistwidget.h"
 #include "utils.h"
+
+#ifdef Q_OS_MACOS
+#include "macutilities.h"
+
+namespace
+{
+    // Let the translucent window material show through the sidebar lists
+    void makeSidebarTransparent(QWidget *root)
+    {
+        const auto itemViews = root->findChildren<QAbstractItemView *>();
+        for (QAbstractItemView *view : itemViews)
+            MacUtils::applySidebarListStyle(view);
+
+        const auto scrollAreas = root->findChildren<QAbstractScrollArea *>();
+        for (QAbstractScrollArea *area : scrollAreas)
+        {
+            area->viewport()->setAutoFillBackground(false);
+
+            // QScrollArea forces its inner widget to fill its background
+            if (const auto *scrollArea = qobject_cast<QScrollArea *>(area))
+                scrollArea->widget()->setAutoFillBackground(false);
+        }
+    }
+}
+#endif
 
 TransferListFiltersWidget::TransferListFiltersWidget(QWidget *parent, TransferListWidget *transferList, const bool downloadFavicon)
     : QWidget(parent)
@@ -152,6 +179,9 @@ TransferListFiltersWidget::TransferListFiltersWidget(QWidget *parent, TransferLi
         connect(item, &TransferListFiltersWidgetItem::toggled, pref, &Preferences::setTrackerStatusFilterState);
         trackerStatusFilterWidget->toggleFilter(item->isChecked());
         mainWidgetLayout->insertWidget(trackerStatusItemPos, item);
+#ifdef Q_OS_MACOS
+        makeSidebarTransparent(this);
+#endif
     };
 
     const auto removeTrackerStatusItem = [mainWidgetLayout, trackerStatusItemPos]
@@ -176,6 +206,10 @@ TransferListFiltersWidget::TransferListFiltersWidget(QWidget *parent, TransferLi
         else
             removeTrackerStatusItem();
     });
+
+#ifdef Q_OS_MACOS
+    makeSidebarTransparent(this);
+#endif
 }
 
 void TransferListFiltersWidget::setDownloadTrackerFavicon(bool value)
